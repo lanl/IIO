@@ -1,0 +1,17 @@
+#==============================================================================
+# $(IIO)/configure/RULES_BUILD
+#
+# make rules for building iio configuration files from an EPICS database
+#
+#-----------------------------------------------------------------------------
+# Author: S. Baily
+# Date: 3 June 2011
+#
+#-----------------------------------------------------------------------------
+# Modification Log
+# 03-Jun-2011	sab		Original Version
+#
+#=============================================================================
+
+../O.Common/%_configuration.txt : $(addprefix ../O.Common/, %.db)
+	$(EPICS_BASE)/scripts/makeiioConfig ../O.Common/$<

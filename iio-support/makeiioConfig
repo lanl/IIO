@@ -1,0 +1,298 @@
+#!/usr/bin/env perl
+#Notice for Copyright Assertion of O5157 Industrial I/O software
+#© 2026. Triad National Security, LLC. All rights reserved.
+#This program was produced under U.S. Government contract 89233218CNA000001 for Los Alamos National Laboratory (LANL), which is operated by Triad National Security, LLC for the U.S. Department of Energy/National Nuclear Security Administration. All rights in the program are reserved by Triad National Security, LLC, and the U.S. Department of Energy/National Nuclear Security Administration. The Government is granted for itself and others acting on its behalf a nonexclusive, paid-up, irrevocable worldwide license in this material to reproduce, prepare. derivative works, distribute copies to the public, perform publicly and display publicly, and to permit others to do so.
+#
+#(End of Notice) 
+#+
+# File: makeConfig
+# Purpose: Creates an IIO configuration file from a database file
+# To use: makeConfig dbname
+#	  makeConfig dbname
+#	where dbname is the name of the database file (.db optional).
+#   Creates a file called dbname_configuration.txt
+# History:
+# 01 Jun 2011	Scott Baily Created.
+#-
+
+sub fill_Channels {
+  local ($key, $channels, $default) = ($_[0], $_[1], $_[2]);
+  for ($signal=0;$signal<$channels;$signal++) {
+    $configuration{"$key S$signal"} = $default if
+      ! $configuration{"$key S$signal"}
+  }
+}
+
+($db = shift) =~ s/\.db$//;
+$configfile = $db . "_configuration.txt";
+$db .= ".db";
+
+# Open the input file
+open (IN, "<$db") || die "Can't open input file $db";
+#Open the output file
+open (OUT, "+>$configfile") || die "Can't open output file $db";
+
+# Read through the input file
+while (<IN>) {
+
+#   Get the process variable and record type
+  if ( /^record\s*\(\s*(\S*)\s*,/ ) {
+    $symtyp = $1;
+
+#   Blank the other fields we are interested in
+    $dtyp = " ";
+    $outfield = "";
+    $inpfield = "";
+
+#   Look for DTYP in subsequent lines (up to close bracket)
+    for (;;) {
+      $_ = <IN>;
+      # { balance bracket on next line
+      last if /\}\s*$/;
+      s/[\r\n]*$//; 
+
+#     Extract the relevant portion of the line 
+      if ( /field\s*\(\s*DTYP\s*,\s*"(.*)"\s*\)/ ) {$dtyp = $1;}
+      if ( /field\s*\(\s*OUT\s*,\s*"(.*)"\s*\)/ ) {$outfield = $1;}
+      if ( /field\s*\(\s*INP\s*,\s*"(.*)"\s*\)/ ) {$inpfield = $1;}
+    }
+
+#   Save the record and device or conversion type
+    if ($dtyp eq "cRIO IIO Meta" && $symtyp eq "stringin") {
+      if  ( $inpfield =~ /\s*#\s*(C\d)+\s+S\d+\s*(@)Status\s+(.+)/) {
+        $key = "$1";
+        if (exists $NIModule{$key}) {unlink $configfile; die "Multiple status channels for $1";}
+        $NIModules{$key} = $3;
+      }
+    }
+    next if ($dtyp ne "cRIO IIO");
+    if ($outfield =~ /\s*#\s*(C\d+\s+S\d+)\s*@?(.+)/) {
+        $key = "$outfield";
+        $out{$key} = 1;
+    }     
+    if ( $inpfield =~ /\s*#\s*(C\d+\s+S\d+)\s*@?(.+)/) {
+      $key = "$inpfield";
+      $out{$key} = 1;
+    }
+  }
+}
+
+# Print the lines in sorted order
+#foreach $key (sort keys( %out)) { print "$key\n";}
+foreach $key (keys(%out)) {        #check for duplicate differing configurations
+  if ($key =~ /\s*#(C\d+\s+S\d+)\s*@+\s*(.+)/) {
+    if (exists $configuration{$1} && $configuration{$1} ne $2)  {
+      unlink $configfile;
+      die "differing configurations for $1\n";
+    }
+    $configuration{$1}=$2;        
+  }
+}
+
+#foreach $key (sort keys(%configuration)) {print "$key $configuration{$key}\n";}
+#print "modules\n";
+%ModuleType = ('ai', 0, 'ao', 1, 'bi', 2, 'bo', 3, 'SM', 4, 'Counter', 5,
+ 'th', 6, 'bio', 7, 'aao', 8);
+%ADCrange=("10", 0, "5", 1, "1", 2, "0.2", 3);
+%Excitationrange=("2.5", 0, "3.3", 1, "5", 2, "10", 3, "External", 4);
+%CmdType=("CMD ONLY", 0, "MOM NO", 1, "MOM NC", 2, "LATCH BACK", 3);
+foreach $key (sort keys(%NIModules)) {
+  if ($NIModules{$key} =~
+   /\s*(\d+)\s+(ai|ao|bio|bi|bo|SM|Counter|th|aao)\s*(-*\d*)(T)?/) {
+   $id=$1;
+   $firstword=((hex '0xCF') << 24)+($ModuleType{$2} << 8);
+   $parameters="";
+   if ($2 eq "ai") { # analog input
+      if ($1 == 9401) {next;} # no configuration for 9401 ai
+      $channels = ($1 == 9208 || $1==9237) ? 0 : 16;
+      $default = "10V";
+      &fill_Channels($key, $channels, $default) if ($1 != 9208);
+      $firstword += ($channels+1); #count
+      # default to nothing, set to 52 ms rate for 9208:
+      $parameters = ($1 == 9208) ? "\t1" : "";
+      if ($4 && ($4 == "T") && $3) {
+        $triggervalue = $3+0x40000000; # triggered (1 second timeout and no digital filter instead of 16 ms)
+        $parameters = "\t$triggervalue" if ($3);
+      } elsif ($3) {
+        $parameters = "\t$3";
+      }
+      if ($1==9208) {
+        if ($NIModules{$key} =~ /\s*(9208)\s+(ai)\s*(fast)/) {
+          $parameters = "\t0";
+        }
+      }
+      if ($1 == 9237)  {
+        $firstword +=1; #two parameters for 9237
+        if ($NIModules{$key} =~ /\s*(9237)\s+(ai)\s*(2\.5|3\.3|5|10|External)\sV\s*(full|half)/) {
+            $parameters = "\t$Excitationrange{$3}";
+            $parameters .= ($4 eq "half") ? "\t15":"\t0"; # all channels half or full bridge (could be configured individually)
+        } elsif ($NIModules{$key} =~ /\s*(9237)\s+(ai)\s*(.+)/) {
+            unlink $configfile;
+            die "Invalid configuration for ${NIModules{$key}}!\n";
+        } else {
+            $parameters = "\t4\t0"; # external V full bridge
+        }
+      }
+
+      for ($signal=0; $signal<$channels;$signal++) {
+        if ($configuration{"$key S$signal"} =~
+         /^(10|5|1|0?\.20*)(\.0*)?\s*V(olt|olts)?\s*/) {
+          $validrange = $1;
+          $validrange =~ s/0?\.20*/0.2/;
+          $parameters .= "\t$ADCrange{$validrange}";
+        }
+        else {unlink $configfile; die "Invalid configuration data for $key S$signal!\n";}
+      }
+    }
+    elsif ($2 eq "bo" || $2 eq "bio") {
+      $channels = ($1 == 9477 || $1 == 9375) ? 32 : 8;  # default to 8 channels
+      if ($2 eq "bio") {
+        $firstsignal=$channels >> 1;
+      } else {
+        $firstsignal=0;
+      }
+      $default = "Cmd Only 0 ms #";   # command only, no readback
+      &fill_Channels($key,$channels,$default);
+      $firstword += (2*($channels-$firstsignal)); #count
+      if ($3) { 
+        unlink $configfile;
+        die "Too many parameters in $NIModules{$key}!\n";
+      }
+      for ($signal=$firstsignal; $signal<$channels;$signal++) {
+        if ($configuration{"$key S$signal"} =~
+         /^(Cmd\sOnly|Mom\sNO|Mom\sNC|Latch\sBack)    #type
+         \s*(\d+)\s*ms                                #hold time
+         \s*\#\s*(C\d\s*S\d+)?                        #latch back channel
+         \s*I?\s*(C\d\s*S\d+)?                        #interlock channel
+         s*/x) {
+          if ($2 > 65535) {
+            unlink $configfile;
+            die "hold time ($2) out of range for $key S$signal!\n";
+          }
+          if (($CmdType{uc $1} eq $CmdType{"LATCH BACK"}) && $3 eq "") {
+            unlink $configfile;
+            die "Latch Back channel ($key S$signal) requires a" .
+               " readback!\n";
+          }
+          $nextword=($CmdType{uc $1} << 16) + $2;
+          $interlockchannel=$4;
+          if ($3=~/C(\d)\s*S(\d+)\s*/) {
+            # no cards with > 32 channels (minimal sanity check)
+            if ($1 < 0 || $1 > 8 || $2 < 0 || $2 > 31) {
+              unlink $configfile;
+              die "Invalid readback channel (C$1 S$2) for $key " .
+               "S$signal!\n" if ($1 < 0 || $1 > 8 || $2 < 0 || $2 > 31);
+            }
+            $readback= ($1 << 16) + $2;
+          } else {
+            $readback=0;
+          }
+          if ($interlockchannel=~/C(\d)\s*S(\d+)\s*/) {
+            # no cards with > 32 channels (minimal sanity check)
+            if ($1 < 0 || $1 > 8 || $2 < 0 || $2 > 31) {
+              unlink $configfile;
+              die "Invalid interlock channel (C$1 S$2) for $key " .
+               "S$signal!\n" ;
+            }
+            $interlock= ($1 << 24) + ($2 << 8);
+          } else {
+            $interlock=0;
+          }
+          $inputchannels=($readback|$interlock);
+          $parameters .= "\t$nextword\t$inputchannels";
+                 }
+        else {unlink $configfile; die "Invalid configuration data for $key S$signal!\n";}
+      }
+    }
+    elsif ($2 eq "SM") { # stepper motor
+      $channels = 4;
+      $default = "RICE 50 usec 400 Hz";
+      &fill_Channels($key,$channels,$default);
+      $firstword += ($channels); #count
+      if ($3) {unlink $configfile; die "Too many parameters in $NIModules{$key}!\n";}
+      for ($signal=0; $signal<$channels;$signal++) {
+        if ($configuration{"$key S$signal"} =~
+         /^(RICE|Constant)\s*(\d+)\s*usec\s*(\d+.?\d*)\s*(Hz)?\s*/i) {
+          if ($2 > 255){
+            unlink $configfile;
+            die "Pulse width ($2) out of range for $key S$signal!\n";
+          }
+          $pulse_width=$2;
+          $pulse_width=$pulse_width << 16;
+          if ($3 < 15 || $3 > 500000/$2) {
+            unlink $configfile;
+            die "Stepper motor velocity ($3) out of range for $key" .
+             " S$signal!\n" ;
+          }
+          $velocity=$3;
+          if ($1 =~ /RICE/i) {
+            $acceleration=1 << 24;
+          }
+          else # ($1 =~ /Constant/i)
+          {
+            $acceleration=0;
+          }
+          $spacing=int(1.0E6/$velocity);
+          $spacing=($spacing > 65535) ?  65535:$spacing;
+          $nextword=$acceleration+$pulse_width+$spacing;
+          $parameters .= "\t$nextword";
+        }
+        else {unlink $configfile; die "Invalid configuration data for $key S$signal!\n";}
+      }
+    } elsif ($2 eq "Counter")
+    {
+      $channels= ($1 == 9401) ? 8 : 32;  # default to 32 channels
+      $default = "1000";   # 1000 milliseconds
+      &fill_Channels($key,$channels,$default);        
+      $firstword += ($channels); #count
+      if ($3) {unlink $configfile; die "Too many parameters in $NIModules{$key}!\n"};
+      for ($signal=0; $signal<$channels;$signal++) {
+        if ($configuration{"$key S$signal"} =~ /^(\d+)(C)?\s*(ms)?\s*/) {
+          if ($1>=2**31) {
+            unlink $configfile;
+            die "Warning $key S$signal counter out of range.\n";
+          }
+          $counterparam=(($2 eq "C") ? $1|(2**31):$1);
+          $parameters .="\t$counterparam";
+        }
+        else {unlink $configfile; die "Invalid configuration data for $key S$signal!\n";}
+      }
+    }
+    elsif ($2 eq "th") {
+      if ($1 == 9211) {next;} # no configuration for 9211
+      $channels=0; # no per channel configuration information in the file
+      $firstword +=($channels+1); #count
+
+      if ($1==9213) {
+      # default to high resolution mode:
+        $parameters = "\t1";
+        if ($NIModules{$key} =~ /\s*(9213)\s+(th)\s*(fast)/) {
+          $parameters = "\t0";
+        }
+      }
+      elsif ($1==9217) {
+        $parameters = "\t0"; # default to high resolution mode:
+        if ($NIModules{$key} =~ /\s*(9217)\s+(th)\s*(fast)/) {
+          $parameters = "\t1";
+        }
+      }
+      else {unlink $configfile; die "Invalid module type $1 for thermometer!\n";}
+    }
+    else {next;} # no configuration for Analog Outputs Binary inputs 
+    $key =~ s/C//;
+    $firstword += $key << 16;
+    $configline = "$firstword\t$id\t0$parameters";
+    print OUT "$configline\n";
+#        print "$configline\n";
+  }
+  else {
+    print "Warning, status channel for slot $key does not contain valid" .
+     " configuration information $NIModules{$key}!\n";
+  }
+}
+#foreach $key (sort keys(%configuration)) {print "$key $configuration{$key}\n";}
+
+# All done
+exit;
+
+# EOF

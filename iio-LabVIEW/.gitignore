@@ -1,0 +1,4 @@
+*.lvlps
+*.aliases
+/FPGA Bitfiles/NiFpga.c
+/FPGA Bitfiles/*.h

@@ -1,0 +1,7 @@
+*.lvlps
+*.aliases
+svnignore
+DevTools
+LibFIFOcommunication
+LibUtilities
+LibManchesterCommunication

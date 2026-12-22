@@ -1,0 +1,111 @@
+Notice for Copyright Assertion of O5157 Industrial I/O software
+© 2026. Triad National Security, LLC. All rights reserved.
+This program was produced under U.S. Government contract 89233218CNA000001 for Los Alamos National Laboratory (LANL), which is operated by Triad National Security, LLC for the U.S. Department of Energy/National Nuclear Security Administration. All rights in the program are reserved by Triad National Security, LLC, and the U.S. Department of Energy/National Nuclear Security Administration. The Government is granted for itself and others acting on its behalf a nonexclusive, paid-up, irrevocable worldwide license in this material to reproduce, prepare. derivative works, distribute copies to the public, perform publicly and display publicly, and to permit others to do so.
+
+(End of Notice)
+
+
+* 9205: +/- 10 V 16-bit Voltage Input (4 ranges)
+    * type: ai
+      * card configuration options:
+        * -1  (autotrigger at 120 Hz with 4 Hz filter)
+          * 0-16383 (trigger delay in us w/ 4 Hz filter and 16 ms timeout) (filter expects 120 Hz)
+          * 0-16383T (trigger delay in us w/ 1 s timeout no digital filtering)
+      * Channels: 16 (differential) also 16 binary input channels indicate if within FPGA selected range
+        * channel configuration options:
+          * 10 V (+/- 10 V range) 5 V (+/- 5 V range) 1 V (+/- 1 V range) 0.2 V (+/- 0.2 V) 
+            * #C4 S0 @10 V (card 4 signal 0 on +/- 10 V range)
+* 9208: +/- 22mA 24-bit Current Input
+    * type: ai
+      * card configuration options: slow (52 ms) fast (2 ms)
+      * Channels: 16
+* 9211: Thermocouple Input
+    * type: th
+      * Channels: 4
+        * channel configuration options:
+          * [K|J|T]  (type K, type J or type T thermocouples)
+            * #C4 S0 @K (card 4 signal 0 type K thermocouple)
+* 9213: Thermocouple Input
+    * type: th
+      * Channels: 16
+        * channel configuration options:
+          * [K|J|T]  (type K, type J or type T thermocouples)
+* 9217: RTD input
+    * type: th
+      * card configuration options: fast (2.5 ms)  slow (200 ms default)
+      * Channels: 4
+        * channel configuration options:
+          * [Ohms|100E|1000E|100A|1000A]  (Ohms or RTD type)
+            * #C4 S0 @100E (card 4 signal 0 100 Ohm European platinum RTD)
+            * #C4 S1 @1000A (card 4 signal 1 1000 Ohm American platinum RTD)
+            * #C4 S2 @Ohms (card 4 signal 2 report resistance in Ohms)
+* 9237: Bridge Analog Input
+    * type: ai
+      * card configuration options: [2.5 V | 3.3 V | 5 V | 10 V |External V ] [full| half]
+        *    3.3 V half  (3.3 V excitation half-bridge configuration for all channels)
+      * Channels: 4
+* 9262: +/- 10 V Voltage Output (1 MHz) (waveform output)
+    * type: aao
+      * Channels: 6
+* 9264: +/- 10 V Voltage Output
+    * type: ao
+      * Channels: 16
+* 9265: 0-20.6 mA 16-bit Current Output
+    * type: ao
+      * Channels: 4
+* 9375: Sinking Input / Sourcing Output
+    * type: bio
+      * Channels: 16 bi, 16 bo
+        * Channel configuration options: 
+          * @[Cmd Only|Latch Back|Mom NO| Mom NC] (command only, latch back, momentary normally open, momentary normally closed)
+          * 0-53687 ms  (time for delay before following readback, or hold time for momentary with no readback)
+          * #C0-8 S0-31  (cards and signal for readback, C0 is a virtual card)
+          * I C0-8 S0-31 (Force output to 0 if this channel is not true, C0 S0 is always true)
+            * #C8 C2 Latch Back 100 ms #C1 S2 I C3 S4  (card 8 signal 2 latches back to card 1 signal 2 after 100 ms, and is forced to 0 if card 3 signal 4 is 0 or has an error)
+* 9401: 5V/TTL Bidirectional (100 ns)
+    * type: ai
+      * Desc: Reads two Manchester encoded 16 bit words per wire
+      * Channels: 16
+    * type: Counter (31 bit counter with an overflow bit)
+      * Channels: 8
+        * Channel configuration options:
+          * 0-2147483647[C] ms (reset counter every x ms) 
+            * #C2 S3 10000C ms   (input from card 2 signal 3 reset counter every 10 seconds and readout while counting)
+            * #C2 S4 1000 ms   (input from card 2 signal 4 reset and readout counter every 1 second)
+* 9403: 5V/TTL Bidirectional (7 us)
+      * Channels: 32
+      * not fully implemented
+* 9425: 24 V Sinking Input
+    * type: bi
+      * Channels: 32
+    * type: Counter
+      * Channels: 32
+        * Channel configuration options: 
+          * 0-2147483647 ms (reset counter every x ms) 
+            * #C2 S4 1000 ms   (input from card 2 signal 4 reset and readout counter every 1 second)
+* 9474: 30 V Sourcing Output
+    * type: SM
+      * Channels: 32
+        * Channel configuration options:
+          * [RICE|Constant] (RICE accleration or constant speed)
+          * 0-255 usec (pulse width)
+          * 15-500000 Hz (maximum constant speed is 500000/pulse width 457 Hz is the maximum with RICE acceleration)
+          * #C7 S2 @RICE 50 usec 400 Hz (card 7 signal 2 follows RICE acceleration with 50 usec pulses until 400 Hz)
+* 9477: 60 V Sinking Output
+    * type: bo
+      * Channels: 32
+        * Channel configuration options:
+          * @[Cmd Only|Latch Back|Mom NO| Mom NC] (command only, latch back, momentary normally open, momentary normally closed)
+          * 0-53687 ms  (time for delay before following readback, or hold time for momentary with no readback)
+          * #C0-8 S0-31  (cards and signal for readback, C0 is a virtual card)
+          * I C0-8 S0-31 (Force output to 0 if this channel is not true, C0 S0 is always true)
+            * #C8 C2 Latch Back 100 ms #C1 S2 I C3 S4  (card 8 signal 2 latches back to card 1 signal 2 after 100 ms, and is forced to 0 if card 3 signal 4 is 0 or has an error)
+* 9485: Solid State Relay
+    * type: bo
+      * Channels: 8 bo
+        * Channel configuration options: 
+          * @[Cmd Only|Latch Back|Mom NO| Mom NC] (command only, latch back, momentary normally open, momentary normally closed)
+          * 0-53687 ms  (time for delay before following readback, or hold time for momentary with no readback)
+          * #C0-8 S0-31  (cards and signal for readback, C0 is a virtual card)
+          * I C0-8 S0-31 (Force output to 0 if this channel is not true, C0 S0 is always true)
+          * #C8 C2 Latch Back 100 ms #C1 S2 I C3 S4  (card 8 signal 2 latches back to card 1 signal 2 after 100 ms, and is forced to 0 if card 3 signal 4 is 0 or has an error)
